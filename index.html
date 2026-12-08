@@ -97,6 +97,12 @@ table.l{width:100%;border-collapse:collapse;background:var(--card)}
 .team{list-style:none;padding:0;margin:0}
 @media(max-width:600px){.g thead th{min-width:210px}.sync{margin-left:0;width:100%}.g2{grid-template-columns:1fr}
  table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+.seg2{display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px}
+.seg2 button{border:0;background:none;border-radius:7px;padding:0 14px;height:36px;cursor:pointer}
+.seg2 button.on{background:var(--navy);color:#fff;font-weight:600}
+.sinfo{font-size:13px;color:var(--mut);background:color-mix(in srgb,#2b8ae0 8%,var(--card));border-radius:8px;padding:6px 10px;margin-top:-6px}
+.ex{background:#d7282f;color:#fff;border-radius:4px;padding:0 4px;font-size:10px;font-weight:700;margin-left:4px}
+.l tfoot td{font-weight:700;border-top:2px solid var(--line)}
 .login{display:none}
 body.locked>header,body.locked>main{display:none}
 body.locked .login{display:grid;place-items:center;min-height:100vh;padding:16px;background:var(--navy)}
@@ -104,6 +110,7 @@ body.locked .login{display:grid;place-items:center;min-height:100vh;padding:16px
 .lbox h2{margin:0;font-size:24px}.lbox p{margin:-8px 0 4px;color:var(--mut)}
 @media(prefers-reduced-motion:no-preference){.cell{transition:opacity .2s,border-color .15s}}
 </style>
+<script src="vendor/xlsx.full.min.js" defer></script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body class="locked">
@@ -121,12 +128,14 @@ body.locked .login{display:grid;place-items:center;min-height:100vh;padding:16px
   <div class="bar">
     <div class="mon"><button class="ib" id="prev" aria-label="เดือนก่อน">‹</button><b id="mlabel"></b><button class="ib" id="next" aria-label="เดือนถัดไป">›</button></div>
     <button class="tb" id="today">วันนี้</button>
-    <button class="tb" id="copy">คัดลอกเป็น CSV</button>
+    <button class="tb" id="exportBtn">Export</button>
+    <label class="tb" style="display:inline-flex;align-items:center">Import<input type="file" id="importFile" accept=".xlsx,.xls,.csv" hidden></label>
+    <label class="tb" style="display:inline-flex;align-items:center">อัปเดตร้าน<input type="file" id="orgFile" accept=".xlsx,.xls" hidden></label>
     <button class="tb" id="teamBtn">จัดการทีม</button>
     <span class="sync" id="sync"><i></i><span>กำลังเชื่อมต่อ…</span></span>
     <span class="sync" style="margin-left:0"><span id="who2"></span><button class="tb" id="logout" style="height:34px">ออกจากระบบ</button></span>
   </div>
-  <nav class="tabs"><a href="#schedule" data-v="schedule">ตารางงาน</a><a href="#followup" data-v="followup">Follow Up</a><a href="#summary" data-v="summary">สรุปเดือนนี้</a></nav>
+  <nav class="tabs"><a href="#schedule" data-v="schedule">ตารางงาน</a><a href="#followup" data-v="followup">Follow Up</a><a href="#summary" data-v="summary">สรุปเดือนนี้</a><a href="#dashboard" data-v="dashboard">Dashboard</a></nav>
 </header>
 <main>
   <section id="v-schedule">
@@ -156,13 +165,42 @@ body.locked .login{display:grid;place-items:center;min-height:100vh;padding:16px
     <h3>ไปที่ไหนบ้างเดือนนี้</h3>
     <div class="scroll" style="max-height:none"><table class="l stack" id="placeTable"></table></div>
   </section>
+  <section id="v-dashboard" hidden>
+    <div class="row">
+      <div class="seg2" id="dbView"><button data-v="work" class="on">สรุปงาน</button><button data-v="fu">Follow Up</button></div>
+      <select class="in" id="dbYear"></select>
+      <span class="sync" id="dbState" style="margin-left:0;color:var(--mut)"></span>
+    </div>
+    <div id="dbWork">
+      <div class="row"><span class="sev">การตรวจ</span><div class="seg2" id="dbProg"><button data-p="" class="on">ทั้งหมด</button><button data-p="normal">ปกติ</button><button data-p="ex">Bonchon EX</button></div></div>
+      <div class="row"><div class="seg2" id="dbMonth"></div></div>
+      <div class="scroll" style="max-height:none"><table class="l" id="dbTable"></table></div>
+      <p class="note">หน่วย: ครั้ง — นับต่อวันต่อประเภทงาน (เต็มวันนับ 1, ครึ่งวัน 2 ประเภทนับ 2) · ตัวกรอง "ปกติ / Bonchon EX" นับเฉพาะตรวจร้าน EQ / Franchise</p>
+      <div class="cards" id="dbCards"></div>
+    </div>
+    <div id="dbFu" hidden>
+      <div class="cards" id="dbFuCards"></div>
+      <div class="scroll" style="max-height:none"><table class="l" id="dbFuTable"></table></div>
+      <h3>แยกตามหมวด</h3>
+      <div class="scroll" style="max-height:none"><table class="l" id="dbFuCat"></table></div>
+    </div>
+  </section>
 </main>
+
+<dialog id="askDlg"><form method="dialog">
+  <h2 id="aTitle"></h2>
+  <div id="aBody" style="font-size:15px"></div>
+  <div class="msg" id="aMsg"></div>
+  <div class="acts"><button class="btn pri" type="button" id="aOk">ยืนยัน</button><button class="btn" value="cancel" id="aCancel">ยกเลิก</button></div>
+</form></dialog>
 
 <dialog id="dlg"><form method="dialog" id="cellForm">
   <h2 id="dTitle"></h2>
   <div><div style="font-weight:600;font-size:14px;margin-bottom:6px">ประเภทงาน</div><div class="types" id="dTypes"></div></div>
-  <label class="f">ไปที่ไหน (สาขา / สถานที่) <small id="dPlaceHint">เช่น CTW-CENTRAL WORLD, Bonchon Lotus Pakchong, ออฟฟิศ</small>
+  <label class="f">ไปที่ไหน (สาขา / สถานที่) <small id="dPlaceHint">พิมพ์ตัวย่อหรือชื่อร้าน เช่น CTW, CENTRAL — หรือพิมพ์สถานที่อื่นเองได้</small>
     <input class="in" id="dWhere" list="places" autocomplete="off"></label>
+  <div class="sinfo" id="dStore" hidden></div>
+  <div id="dProgRow"><div style="font-weight:600;font-size:14px;margin-bottom:6px">รูปแบบการตรวจ</div><div class="seg" id="dProg"><button type="button" data-p="ปกติ">ปกติ</button><button type="button" data-p="Bonchon EX">Bonchon EX</button></div></div>
   <div class="g2">
     <label class="f">แบรนด์<select class="in" id="dBrand"><option value="">— ไม่ระบุ —</option><option>Bonchon</option><option>The Stone</option><option>CHIHO</option><option>อื่นๆ</option></select></label>
     <label class="f">ทำซ้ำถึงวันที่ <small>(ไม่บังคับ)</small><input class="in" type="date" id="dUntil"></label>
@@ -223,7 +261,8 @@ const now=new Date();
 let cur=new Date(now.getFullYear(),now.getMonth(),1);
 const ym=()=>cur.getFullYear()+'-'+pad(cur.getMonth()+1);
 let team=DEFAULT_TEAM.slice(), cells=new Map(), fu=[], db=null, readOnly=false, unsubCells=null, flagMiss=false;
-let edit=null, span='one', pickType='EQ', fuEdit=null;
+let edit=null, span='one', pickType='EQ', pickProg='ปกติ', fuEdit=null, stores=[], storeIdx=new Map();
+const PROG_TYPES=new Set(['EQ','FR']);
 
 /* ---------- storage: shared db, or this browser only ---------- */
 const SB='https://gwzsjlxvvpuslevlfqdt.supabase.co', KEY='sb_publishable_krV9mWs-5fZEXEGNUfVrcw_5t64sWCd';
@@ -247,7 +286,7 @@ async function load(quiet){
     team=r.staff.map(s=>({id:s.id,nick:s.nick,name:s.name}));
     cells=new Map(r.entries.map(e=>[key(e.d,e.s,e.slot),e]));
     fu=r.followups.map(f=>({id:f.id,branch:f.branch,area:f.area,date:f.visit||'',by:f.by_staff,issue:f.issue,cat:f.cat,sev:f.sev,status:f.status,follow:f.follow||'',result:f.result}));
-    stamp=r.stamp;syncState(true,'ซิงก์แล้ว · '+new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'}));render();
+    stamp=r.stamp;syncState(true,'ซิงก์แล้ว · '+new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'}));render();if(!stores.length)loadStores();if(!$('#v-dashboard').hidden)loadYear();
   }catch(e){if(token)syncState(false,'โหลดไม่สำเร็จ — ลองใหม่อีกครั้ง')}
 }
 function subCells(){load()}
@@ -256,7 +295,7 @@ async function write(path,obj){
   if(col==='cells'){const[d,s,slot]=id.split('_');await rpc('qcs_save_entries',{p_token:token,p_rows:[obj?{...obj,d,s,slot}:{d,s,slot,type:''}]})}
   else if(col==='config')await rpc('qcs_save_staff',{p_token:token,p_list:obj.list});
   else if(col==='followups'){obj?await rpc('qcs_save_followup',{p_token:token,p_row:{...obj,id:id.startsWith('f')?'':id}}):await rpc('qcs_delete_followup',{p_token:token,p_id:id})}
-  clearTimeout(write.t);write.t=setTimeout(()=>load(true),300);
+  yearCache={};clearTimeout(write.t);write.t=setTimeout(()=>load(true),300);
 }
 function logout(){if(token)rpc('qcs_logout',{p_token:token}).catch(()=>{});token=null;try{localStorage.removeItem('qcs_token')}catch{}showLogin()}
 function showLogin(){document.body.classList.add('locked');$('#lPw2Row').hidden=true;$('#lMsg').textContent='';$('#lUser').focus()}
@@ -299,7 +338,7 @@ function cellHtml(d,p,sl){
   const hit=q&&[c.where,c.note,c.brand,TY[c.type].n].join(' ').toLowerCase().includes(q);
   const miss=needsPlace(c);
   return `<button class="cell${miss?' miss':''}${hit?' hit':''}" style="--c:${TY[c.type].c}" data-d="${d}" data-s="${p.id}" data-sl="${sl}">
-    <span><span class="s">${sl}</span><span class="t">${esc(TY[c.type].n)}</span></span>
+    <span><span class="s">${sl}</span><span class="t">${esc(TY[c.type].n)}</span>${c.program==='Bonchon EX'?'<span class="ex">EX</span>':''}</span>
     ${c.where?`<span class="p">${PIN}<span>${esc(c.where)}</span></span>`:miss?`<span class="p">${PIN}<span>ยังไม่ระบุว่าไปที่ไหน</span></span>`:''}
     ${c.brand||c.note?`<span class="n">${esc([c.brand,c.note].filter(Boolean).join(' · '))}</span>`:''}</button>`;
 }
@@ -315,8 +354,8 @@ $('#grid').addEventListener('click',e=>{const b=e.target.closest('.cell');if(b)o
 function openCell(d,s,sl){
   const p=team.find(t=>t.id===s);if(!p)return;
   const c=cells.get(key(d,s,sl)), o=cells.get(key(d,s,sl==='AM'?'PM':'AM'));
-  edit={d,s,sl,had:!!c};pickType=c?.type||'EQ';
-  span=!c||(o&&o.type===c.type&&o.where===c.where)?'full':'one';
+  edit={d,s,sl,had:!!c};pickType=c?.type||'EQ';pickProg=c?.program||'ปกติ';
+  span=!c||(o&&o.type===c.type&&o.where===c.where&&(o.program||'')===(c.program||''))?'full':'one';
   $('#dTitle').textContent=`${p.nick} · ${sl} · ${parse(d).getDate()} ${MTH[parse(d).getMonth()]}`;
   $('#dWhere').value=c?.where||'';$('#dNote').value=c?.note||'';$('#dBrand').value=c?.brand||'';$('#dUntil').value='';$('#dUntil').min=d;
   $('#dOne').textContent=`เฉพาะช่อง ${sl}`;$('#dDel').hidden=!c;$('#dMsg').textContent='';
@@ -325,8 +364,17 @@ function openCell(d,s,sl){
 function paintDlg(){
   $('#dTypes').innerHTML=TYPES.map(t=>`<button type="button" data-k="${t.k}" class="${t.k===pickType?'on':''}" style="--c:${t.c}">${t.n}</button>`).join('');
   [...$('#dSpan').children].forEach(b=>b.classList.toggle('on',b.dataset.s===span));
-  $('#dPlaceHint').textContent=NOPLACE.has(pickType)?'ไม่บังคับสำหรับ '+TY[pickType].n:'จำเป็น — ระบุสาขาหรือสถานที่ที่ไป';
+  $('#dPlaceHint').textContent=NOPLACE.has(pickType)?'ไม่บังคับสำหรับ '+TY[pickType].n:'จำเป็น — พิมพ์ตัวย่อหรือชื่อร้าน เช่น CTW, CENTRAL หรือพิมพ์สถานที่อื่นเอง';
+  $('#dProgRow').hidden=!PROG_TYPES.has(pickType);
+  [...$('#dProg').children].forEach(b=>b.classList.toggle('on',b.dataset.p===pickProg));
+  showStore();
 }
+function showStore(){
+  const st=storeIdx.get($('#dWhere').value.trim().toUpperCase()), el=$('#dStore');
+  el.hidden=!st;if(st)el.textContent=[st.full,st.type,st.ac&&'AC '+st.ac,st.om&&'OM '+st.om,st.province].filter(Boolean).join(' · ')+(st.active?'':' · (ไม่อยู่ในไฟล์ Org ล่าสุด)');
+}
+$('#dWhere').addEventListener('input',showStore);
+$('#dProg').onclick=e=>{const b=e.target.closest('button');if(b){pickProg=b.dataset.p;paintDlg()}};
 $('#dTypes').onclick=e=>{const b=e.target.closest('button');if(b){pickType=b.dataset.k;paintDlg()}};
 $('#dSpan').onclick=e=>{const b=e.target.closest('button');if(b){span=b.dataset.s;paintDlg()}};
 function targets(){
@@ -337,7 +385,7 @@ function targets(){
 $('#dSave').onclick=async()=>{
   const where=$('#dWhere').value.trim();
   if(!NOPLACE.has(pickType)&&!where){$('#dMsg').textContent='กรุณาระบุว่าไปที่ไหน (สาขา / สถานที่)';$('#dWhere').focus();return}
-  const base={s:edit.s,type:pickType,where,brand:$('#dBrand').value,note:$('#dNote').value.trim(),at:new Date().toISOString()};
+  const base={s:edit.s,type:pickType,where,brand:$('#dBrand').value,note:$('#dNote').value.trim(),program:PROG_TYPES.has(pickType)?pickProg:''};
   $('#dSave').disabled=true;
   try{for(const[d,sl]of targets())await write('cells/'+key(d,edit.s,sl),{...base,d,m:d.slice(0,7),slot:sl});$('#dlg').close()}
   catch(e){$('#dMsg').textContent=e.code==='quota_exceeded'?'พื้นที่เก็บข้อมูลเต็ม':'บันทึกไม่สำเร็จ'+(readOnly?' (สิทธิ์ดูอย่างเดียว)':'')}
@@ -401,14 +449,18 @@ function fillSelects(){
   $('#who').innerHTML='<option value="">ทุกคน</option>'+team.map(t=>`<option value="${esc(t.id)}">${esc(t.nick)}</option>`).join('');$('#who').value=team.some(t=>t.id===w)?w:'';
   $('#fwho').innerHTML='<option value="">ผู้ตรวจทั้งหมด</option>'+team.map(t=>`<option value="${esc(t.id)}">${esc(t.nick)}</option>`).join('');$('#fwho').value=team.some(t=>t.id===fw)?fw:'';
   const pl=new Set([...cells.values()].map(c=>c.where).filter(Boolean).concat(fu.map(f=>f.branch).filter(Boolean)));
-  $('#places').innerHTML=[...pl].sort().map(p=>`<option value="${esc(p)}">`).join('');
+  const opts=new Map();
+  for(const st of stores)if(st.active&&st.abbr){const v=st.abbr+'-'+st.name;if(!opts.has(v))opts.set(v,[st.full,st.type,st.ac].filter(Boolean).join(' · '))}
+  for(const p of pl)if(!opts.has(p))opts.set(p,'');
+  $('#places').innerHTML=[...opts].sort((a,b)=>a[0].localeCompare(b[0])).map(([v,l])=>`<option value="${esc(v)}"${l?` label="${esc(l)}"`:''}>`).join('');
 }
 function render(){
   $('#mlabel').textContent=MTH[cur.getMonth()]+' '+(cur.getFullYear()+543);
   fillSelects();renderLegend();renderGrid();renderFu();renderSum();
 }
-function route(){const v=(location.hash||'#schedule').slice(1);const ok=['schedule','followup','summary'].includes(v)?v:'schedule';
-  for(const s of['schedule','followup','summary'])$('#v-'+s).hidden=s!==ok;
+function route(){const v=(location.hash||'#schedule').slice(1);const ok=['schedule','followup','summary','dashboard'].includes(v)?v:'schedule';
+  for(const s of['schedule','followup','summary','dashboard'])$('#v-'+s).hidden=s!==ok;
+  if(ok==='dashboard')loadYear();
   document.querySelectorAll('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.v===ok))}
 addEventListener('hashchange',route);
 const go=n=>{cur=new Date(cur.getFullYear(),cur.getMonth()+n,1);flagMiss=false;subCells();render()};
@@ -418,13 +470,122 @@ $('#who').onchange=renderGrid;$('#q').oninput=renderGrid;
 ['#fq','#fwho','#fst','#fcat','#fsev'].forEach(s=>$(s).addEventListener('input',renderFu));
 $('#fcat').innerHTML='<option value="">ทุกหมวด</option>'+CATS.map(c=>`<option>${c}</option>`).join('');
 $('#fCat').innerHTML=CATS.map(c=>`<option>${c}</option>`).join('');
-$('#copy').onclick=async()=>{
-  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const head=['วันที่','วัน',...team.flatMap(p=>[p.nick+' AM',p.nick+' PM'])];
-  const lines=[head.map(q).join(',')].concat(monthDays().map(dt=>{const d=iso(dt);return[d,DOW[dt.getDay()],...team.flatMap(p=>['AM','PM'].map(sl=>{const c=cells.get(key(d,p.id,sl));return c&&TY[c.type]?[TY[c.type].n,c.where,c.brand,c.note].filter(Boolean).join(' | '):''}))].map(q).join(',')}));
-  try{await navigator.clipboard.writeText(lines.join('\n'));$('#copy').textContent='คัดลอกแล้ว ✓'}catch{$('#copy').textContent='คัดลอกไม่ได้'}
-  setTimeout(()=>$('#copy').textContent='คัดลอกเป็น CSV',2000);
+/* ---------- stores ---------- */
+async function loadStores(){
+  try{stores=await rpc('qcs_stores_list',{p_token:token});storeIdx=new Map();
+    for(const st of stores){const k=(st.abbr+'-'+st.name).toUpperCase();if(st.abbr&&(!storeIdx.has(k)||st.active))storeIdx.set(k,st)}
+    fillSelects()}catch{}
+}
+
+/* ---------- confirm dialog ---------- */
+function ask(title,html,okText){return new Promise(res=>{
+  $('#aTitle').textContent=title;$('#aBody').innerHTML=html;$('#aMsg').textContent='';$('#aOk').textContent=okText||'ยืนยัน';$('#aOk').hidden=false;
+  const d=$('#askDlg');const done=v=>{d.onclose=null;res(v)};
+  $('#aOk').onclick=()=>{done(true)};d.onclose=()=>done(false);d.showModal();
+})}
+function tell(title,html){$('#aTitle').textContent=title;$('#aBody').innerHTML=html;$('#aMsg').textContent='';$('#aOk').hidden=true;$('#askDlg').onclose=null;$('#askDlg').showModal()}
+const needX=()=>{if(!window.XLSX){tell('ยังโหลดไม่เสร็จ','ตัวอ่านไฟล์ Excel ยังโหลดไม่เสร็จ ลองอีกครั้งในอีกสักครู่');return false}return true};
+
+/* ---------- dashboard ---------- */
+let yearCache={}, dbY=now.getFullYear(), dbP='', dbM=0, dbV='work';
+const MSH=['มกร','กุม','มีน','เมษ','พฤษ','มิถ','กรก','สิง','กัน','ตุล','พฤศ','ธัน'];
+$('#dbYear').innerHTML=[now.getFullYear()-1,now.getFullYear(),now.getFullYear()+1].map(y=>`<option value="${y}">${y+543} (${y})</option>`).join('');$('#dbYear').value=dbY;
+$('#dbMonth').innerHTML='<button data-m="0" class="on">ทั้งปี</button>'+MSH.map((m,i)=>`<button data-m="${i+1}">${m}</button>`).join('');
+const segClick=(sel,fn)=>$(sel).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;[...$(sel).children].forEach(x=>x.classList.toggle('on',x===b));fn(b.dataset);renderDash()});
+segClick('#dbProg',d=>dbP=d.p);segClick('#dbMonth',d=>dbM=+d.m);segClick('#dbView',d=>dbV=d.v);
+$('#dbYear').onchange=()=>{dbY=+$('#dbYear').value;loadYear()};
+async function loadYear(){
+  if(!token)return;
+  if(!yearCache[dbY]){$('#dbState').textContent='กำลังโหลดข้อมูลทั้งปี…';
+    try{yearCache[dbY]=await rpc('qcs_year',{p_token:token,p_year:dbY})}catch{$('#dbState').textContent='โหลดไม่สำเร็จ';return}}
+  $('#dbState').textContent='';renderDash();
+}
+function renderDash(){
+  $('#dbWork').hidden=dbV!=='work';$('#dbFu').hidden=dbV!=='fu';
+  if(dbV==='fu'){renderDashFu();return}
+  const rows=yearCache[dbY];if(!rows){$('#dbTable').innerHTML='';return}
+  const days=new Map();
+  for(const[d,s,,t,pg]of rows){
+    if(dbM&&+d.slice(5,7)!==dbM)continue;
+    if(dbP){if(!PROG_TYPES.has(t))continue;const ex=pg==='Bonchon EX';if((dbP==='ex')!==ex)continue}
+    const k=s+'|'+d;if(!days.has(k))days.set(k,new Set());days.get(k).add(t);
+  }
+  const cnt={};for(const[k,set]of days){const s=k.split('|')[0];cnt[s]=cnt[s]||{};for(const t of set)cnt[s][t]=(cnt[s][t]||0)+1}
+  const tot={};let grand=0;
+  const body=team.map(p=>{const c=cnt[p.id]||{};const sum=TYPES.reduce((a,t)=>a+(c[t.k]||0),0);grand+=sum;TYPES.forEach(t=>tot[t.k]=(tot[t.k]||0)+(c[t.k]||0));
+    return `<tr><td><b>${esc(p.nick)}</b><div class="sev">${esc(p.name)}</div></td>${TYPES.map(t=>`<td class="num">${c[t.k]||0}</td>`).join('')}<td class="num"><b>${sum}</b></td></tr>`}).join('');
+  $('#dbTable').innerHTML=`<thead><tr><th>QC</th>${TYPES.map(t=>`<th class="num">${t.n}</th>`).join('')}<th class="num">รวม (ครั้ง)</th></tr></thead><tbody>${body}</tbody><tfoot><tr><td>Total</td>${TYPES.map(t=>`<td class="num">${tot[t.k]||0}</td>`).join('')}<td class="num">${grand}</td></tr></tfoot>`;
+  $('#dbCards').innerHTML=team.map(p=>{const c=cnt[p.id]||{};return `<div class="card"><span>${esc(p.name)}</span><b>${esc(p.nick)}</b><span>${TYPES.reduce((a,t)=>a+(c[t.k]||0),0)} ครั้ง</span></div>`}).join('');
+}
+function renderDashFu(){
+  const list=fu.filter(f=>!f.date||+f.date.slice(0,4)===dbY);
+  const st={open:0,doing:0,done:0};let over=0;list.forEach(f=>{st[f.status]=(st[f.status]||0)+1;if(overdue(f))over++});
+  $('#dbFuCards').innerHTML=[['ทั้งหมด',list.length,''],['เปิด',st.open,'var(--red)'],['กำลังดำเนินการ',st.doing,'#8a5cd6'],['ปิดแล้ว',st.done,'#1f9d6b'],['ค้างเกิน 30 วัน',over,'var(--red)']].map(([l,v,c])=>`<div class="card"><span>${l}</span><b style="color:${c||'inherit'}">${v}</b></div>`).join('');
+  $('#dbFuTable').innerHTML='<thead><tr><th>ผู้ตรวจ</th><th class="num">ทั้งหมด</th><th class="num">เปิด</th><th class="num">กำลังดำเนินการ</th><th class="num">ปิดแล้ว</th><th class="num">เกิน 30 วัน</th></tr></thead><tbody>'+
+    team.map(p=>{const m=list.filter(f=>f.by===p.id);const n=s=>m.filter(f=>f.status===s).length;return `<tr><td><b>${esc(p.nick)}</b></td><td class="num">${m.length}</td><td class="num">${n('open')}</td><td class="num">${n('doing')}</td><td class="num">${n('done')}</td><td class="num">${m.filter(overdue).length}</td></tr>`}).join('')+'</tbody>';
+  const sevs=['สูง','กลาง','ต่ำ'];
+  $('#dbFuCat').innerHTML='<thead><tr><th>หมวด</th>'+sevs.map(s=>`<th class="num">${s}</th>`).join('')+'<th class="num">รวม</th></tr></thead><tbody>'+
+    CATS.map(c=>{const m=list.filter(f=>f.cat===c);return `<tr><td>${c}</td>${sevs.map(s=>`<td class="num">${m.filter(f=>f.sev===s).length}</td>`).join('')}<td class="num"><b>${m.length}</b></td></tr>`}).join('')+'</tbody>';
+}
+
+/* ---------- export / import ---------- */
+const HEAD=['วันที่','วัน','QC','ช่วง','ประเภทงาน','ไปที่ไหน','รูปแบบการตรวจ','แบรนด์','หมายเหตุ'];
+$('#exportBtn').onclick=()=>{
+  if(!needX())return;
+  const rows=[];
+  for(const dt of monthDays()){const d=iso(dt);for(const p of team)for(const sl of['AM','PM']){const c=cells.get(key(d,p.id,sl));if(c&&TY[c.type])rows.push([d,DOW[dt.getDay()],p.nick,sl,TY[c.type].n,c.where||'',c.program||'',c.brand||'',c.note||''])}}
+  const grid=[['วันที่','วัน',...team.flatMap(p=>[p.nick+' AM',p.nick+' PM'])]].concat(monthDays().map(dt=>{const d=iso(dt);return[d,DOW[dt.getDay()],...team.flatMap(p=>['AM','PM'].map(sl=>{const c=cells.get(key(d,p.id,sl));return c&&TY[c.type]?[TY[c.type].n,c.where,c.program==='Bonchon EX'?'EX':'',c.brand,c.note].filter(Boolean).join(' | '):''}))]}));
+  const wb=XLSX.utils.book_new();
+  const ws=XLSX.utils.aoa_to_sheet([HEAD,...rows]);ws['!cols']=[{wch:11},{wch:8},{wch:8},{wch:5},{wch:18},{wch:34},{wch:13},{wch:10},{wch:34}];
+  XLSX.utils.book_append_sheet(wb,ws,'รายการ');
+  const gs=XLSX.utils.aoa_to_sheet(grid);gs['!cols']=[{wch:11},{wch:8},...team.flatMap(()=>[{wch:30},{wch:30}])];
+  XLSX.utils.book_append_sheet(wb,gs,'ตาราง');
+  XLSX.writeFile(wb,`ตารางงาน QC ${MTH[cur.getMonth()]} ${cur.getFullYear()+543}.xlsx`);
 };
+const cellDate=v=>{if(v instanceof Date)return iso(v);const s=String(v??'').trim();let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[1]+'-'+pad(m[2])+'-'+pad(m[3]);
+  m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(m){let y=+m[3];if(y>2400)y-=543;return y+'-'+pad(m[2])+'-'+pad(m[1])}return ''};
+$('#importFile').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f||!needX())return;
+  try{
+    const wb=XLSX.read(await f.arrayBuffer(),{cellDates:true});const ws=wb.Sheets['รายการ']||wb.Sheets[wb.SheetNames[0]];
+    const data=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});const h=data[0].map(x=>String(x).trim());const ix=n=>h.indexOf(n);
+    if(['วันที่','QC','ช่วง','ประเภทงาน'].some(n=>ix(n)<0)){tell('อ่านไฟล์ไม่ได้','ไฟล์ต้องมีหัวคอลัมน์ '+HEAD.join(', ')+'<br>แนะนำ: กด Export ก่อน แล้วแก้ในไฟล์นั้นแล้ว Import กลับ');return}
+    const byNick=new Map(team.map(p=>[p.nick.toLowerCase(),p.id])),byType=new Map(TYPES.flatMap(t=>[[t.n.toLowerCase(),t.k],[t.k.toLowerCase(),t.k]]));
+    const ok=[],bad=[];
+    data.slice(1).forEach((r,i)=>{if(r.every(x=>String(x).trim()===''))return;
+      const d=cellDate(r[ix('วันที่')]),s=byNick.get(String(r[ix('QC')]).trim().toLowerCase()),sl=String(r[ix('ช่วง')]).trim().toUpperCase(),t=byType.get(String(r[ix('ประเภทงาน')]).trim().toLowerCase());
+      const g=n=>ix(n)<0?'':String(r[ix(n)]??'').trim();
+      if(!d||!s||!['AM','PM'].includes(sl)||!t){bad.push(i+2);return}
+      ok.push({d,s,slot:sl,type:t,where:g('ไปที่ไหน'),program:PROG_TYPES.has(t)?g('รูปแบบการตรวจ'):'',brand:g('แบรนด์'),note:g('หมายเหตุ')})});
+    if(!ok.length){tell('ไม่มีรายการที่นำเข้าได้',bad.length?'แถวที่อ่านไม่ได้: '+bad.slice(0,30).join(', '):'ไฟล์ว่าง');return}
+    const months=[...new Set(ok.map(r=>r.d.slice(0,7)))].sort().map(m=>MTH[+m.slice(5)-1]+' '+(+m.slice(0,4)+543));
+    if(!await ask('นำเข้าตารางงาน',`พบ <b>${ok.length}</b> ช่อง (${esc(months.join(', '))})<br>ช่องเดิมในวันและช่วงเดียวกันจะถูกแทนที่ด้วยข้อมูลในไฟล์`+(bad.length?`<br><span style="color:var(--red)">ข้ามแถวที่อ่านไม่ได้ ${bad.length} แถว: ${bad.slice(0,20).join(', ')}${bad.length>20?' …':''}</span>`:''),'นำเข้า'))return;
+    for(let i=0;i<ok.length;i+=300)await rpc('qcs_save_entries',{p_token:token,p_rows:ok.slice(i,i+300)});
+    yearCache={};load(true);tell('นำเข้าเรียบร้อย',`บันทึก ${ok.length} ช่องแล้ว`);
+  }catch(err){tell('นำเข้าไม่สำเร็จ','อ่านไฟล์หรือบันทึกไม่ได้ ลองใหม่อีกครั้ง')}
+};
+
+/* ---------- store update from monthly Org file ---------- */
+$('#orgFile').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f||!needX())return;
+  try{
+    const wb=XLSX.read(await f.arrayBuffer());let found=null;
+    for(const n of wb.SheetNames){const data=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''});
+      for(let i=0;i<Math.min(10,data.length);i++){const h=data[i].map(x=>String(x).trim());if(h.includes('STORE')&&h.includes('Oracle Code')){found={n,data,h,i};break}}if(found)break}
+    if(!found){tell('ไม่พบข้อมูลร้าน','ไม่เจอชีตที่มีหัวคอลัมน์ "Oracle Code" และ "STORE"<br>ใช้ไฟล์ Organization Operations (ชีต Data…)');return}
+    const{data,h,i,n}=found;const c=k=>h.indexOf(k);const v=(r,k)=>c(k)<0?'':String(r[c(k)]??'').trim();
+    const rows=[];const seen=new Set();
+    for(const r of data.slice(i+1)){const full=v(r,'STORE');if(!/^[A-Z]{2,4}\d+-/.test(full))continue;
+      const code=v(r,'Oracle Code')||v(r,'Code');if(!code||seen.has(code))continue;seen.add(code);
+      const p=full.split('-');rows.push({code,full,abbr:(p[1]||'').trim(),name:p.slice(2).join('-').trim(),type:v(r,'EQ/FR'),ac:v(r,'AC'),om:v(r,'OM'),region:v(r,'REGION'),province:v(r,'Province')})}
+    if(!rows.length){tell('ไม่พบข้อมูลร้าน','ชีต '+esc(n)+' ไม่มีแถวร้าน');return}
+    const eq=rows.filter(r=>r.type==='EQ').length,fr=rows.filter(r=>r.type==='FR').length;
+    if(!await ask('อัปเดตรายชื่อร้าน',`ชีต <b>${esc(n)}</b> · พบ <b>${rows.length}</b> ร้าน (EQ ${eq} / FR ${fr}${rows.length-eq-fr?' / อื่นๆ '+(rows.length-eq-fr):''})<br>ร้านที่ไม่อยู่ในไฟล์นี้จะไม่ขึ้นในช่องค้นหาอีก (ตารางงานเก่ายังอยู่ครบ)`,'อัปเดต'))return;
+    const r=await rpc('qcs_save_stores',{p_token:token,p_rows:rows,p_mark_missing:true});
+    await loadStores();tell('อัปเดตร้านเรียบร้อย',`ร้านใหม่ ${r.new} · อัปเดต ${r.updated} · ซ่อนร้านที่ไม่อยู่ในไฟล์ ${r.inactive}`);
+  }catch(err){tell('อัปเดตไม่สำเร็จ','อ่านไฟล์หรือบันทึกไม่ได้ ลองใหม่อีกครั้ง')}
+};
+
 route();render();boot();
 }
 </script>
