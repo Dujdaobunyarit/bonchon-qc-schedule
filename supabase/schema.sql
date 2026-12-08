@@ -35,6 +35,10 @@ alter table public.qcs_staff enable row level security;
 alter table public.qcs_entries enable row level security;
 alter table public.qcs_followups enable row level security;
 
+-- Migration qcs_stores_program_year adds:
+--   qcs_entries.program ('' / 'ปกติ' / 'Bonchon EX')
+--   qcs_stores(code = Oracle Code, full_name, abbr, name, type EQ/FR, ac, om, region, province, active)
+--   qcs_year(token, year), qcs_stores_list(token), qcs_save_stores(token, rows, mark_missing)
 -- Functions: qcs_auth (internal), qcs_login, qcs_set_first_password, qcs_logout,
 -- qcs_load(token, from, to), qcs_save_entries(token, rows), qcs_save_staff(token, list),
 -- qcs_save_followup(token, row), qcs_delete_followup(token, id).
