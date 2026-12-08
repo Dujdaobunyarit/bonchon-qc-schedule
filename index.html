@@ -15,7 +15,7 @@
    LAYOUT: หัวกรมท่าเต็มกว้าง → แท็บ → แถบสี/ตัวกรอง → ตาราง; มือถือเลือกดูทีละคน */
 :root{color-scheme:light dark;--bg:light-dark(#f4f5f9,#0d1220);--card:light-dark(#fff,#151b2d);--ink:light-dark(#121826,#e8ebf3);--mut:light-dark(#5a6377,#9aa3b8);--line:light-dark(#e1e4ec,#263049);--navy:#14213d;--red:#d7282f;--wk:light-dark(#f7f3f3,#1a1726)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 .top{background:var(--navy);color:#fff;padding:22px max(4vw,16px) 0}
