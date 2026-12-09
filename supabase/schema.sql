@@ -49,3 +49,18 @@ alter table public.qcs_followups enable row level security;
 -- Reset a user's password (they set a new one at next login):
 --   update public.qcs_users set pw_hash = null where username = 'newname';
 --   delete from public.qcs_sessions where username = 'newname';
+
+-- ---------------------------------------------------------------------------
+-- Migrations qcs_v5_sync_put_config + qcs_put_rename_vars (9 Dec 2026), used by the v5 page:
+--   qcs_followups.owner                 who at the store is responsible for the fix
+--   qcs_config(k, v jsonb, updated_by, updated_at)   k = 'brands' | 'holidays'  (v = list)
+--   qcs_ts(timestamptz) -> text         same text as JavaScript toISOString(), so the page can compare versions
+--   qcs_cells(token, from, to)          entries with at/by
+--   qcs_sync(token, from, to)           {user, staff, entries, followups, config} in one call
+--   qcs_put(token, ops)                 atomic batch write. ops: [{c:'cells'|'followups'|'config', id, data|null, check, expect}]
+--                                       with check=true an op only goes ahead if the row's timestamp is still `expect`
+--                                       (null = row absent); any mismatch -> nothing written, {ok:false, conflicts:[ids]}
+--                                       cells id = 'YYYY-MM-DD_<staff id>_AM|PM'; config id = 'team' | 'brands' | 'holidays'
+--   qcs_notify() + statement triggers on qcs_entries / qcs_followups / qcs_staff / qcs_config:
+--                                       realtime.send({t: table}, 'changed', 'qcs-sync', false) — a ping only, no data
+-- Full bodies: see those migrations in Supabase (supabase_migrations.schema_migrations).
